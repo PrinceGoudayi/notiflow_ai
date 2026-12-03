@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notiflow — Assistant de concentration local</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --surface: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-dark: #0284c7;
+      --urgent: #ef4444;
+      --important: #f59e0b;
+      --ok: #22c55e;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    .container { max-width: 780px; margin: 0 auto; padding: 28px 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-bottom: 1px solid #1e293b; padding-bottom: 20px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo { width: 36px; height: 36px; border-radius: 10px; background: rgba(56, 189, 248, 0.15); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3); display: flex; align-items: center; justify-content: center; font-weight: 700; }
+    h1 { margin: 0; font-size: 1.25rem; }
+    h2 { margin: 0; font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    .muted { color: var(--muted); font-size: 0.8rem; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button { background: var(--surface); color: var(--text); border: 1px solid #1e293b; padding: 8px 12px; border-radius: 8px; cursor: pointer; font-size: 0.84rem; transition: 0.15s; }
+    button:hover { border-color: var(--border); }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
+    button.primary { background: var(--accent); color: #020617; border-color: var(--accent); font-weight: 600; }
+    button.primary:hover { background: #7dd3fc; }
+    button.danger { background: rgba(153, 27, 27, 0.35); border-color: rgba(185, 28, 28, 0.5); color: #fca5a5; }
+    button.icon-btn { position: relative; padding: 8px 10px; }
+    .badge-count { position: absolute; top: -5px; right: -5px; background: var(--accent); color: #020617; border-radius: 999px; font-size: 0.68rem; font-weight: 700; padding: 1px 5px; }
+    .banner { margin-top: 16px; background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.4); color: #fde68a; padding: 10px 14px; border-radius: 10px; font-size: 0.82rem; display: none; }
+    .section-head { display: flex; justify-content: space-between; align-items: center; margin: 28px 0 14px; }
+    .profile-list { display: grid; gap: 12px; }
+    .profile-card { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 20px; border-radius: 14px; border: 1px solid #1e293b; background: rgba(15, 23, 42, 0.55); }
+    .profile-card.active { border-color: rgba(56, 189, 248, 0.5); background: var(--surface); }
+    .profile-name { font-size: 1rem; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+    .active-pill { font-size: 0.7rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(34, 197, 94, 0.15); color: #4ade80; }
+    .switch { position: relative; width: 44px; height: 24px; border-radius: 999px; background: #334155; border: none; padding: 2px; cursor: pointer; transition: 0.2s; }
+    .switch.on { background: var(--accent); }
+    .switch-knob { display: block; width: 20px; height: 20px; border-radius: 50%; background: white; transition: 0.2s; transform: translateX(0); }
+    .switch.on .switch-knob { transform: translateX(20px); }
+
+    /* Drawer & Modals */
+    .overlay { position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); display: none; z-index: 40; }
+    .overlay.open { display: flex; }
+    .overlay.right { justify-content: flex-end; }
+    .overlay.center { justify-content: center; align-items: center; padding: 16px; }
+    .drawer { width: 100%; max-width: 540px; height: 100%; background: var(--surface); border-left: 1px solid #1e293b; display: flex; flex-direction: column; }
+    .modal { width: 100%; max-width: 640px; max-height: 85vh; background: var(--surface); border: 1px solid #1e293b; border-radius: 16px; display: flex; flex-direction: column; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 22px; border-bottom: 1px solid #1e293b; }
+    .panel-body { padding: 20px 22px; overflow-y: auto; flex: 1; display: grid; gap: 14px; align-content: start; }
+    label { display: block; font-size: 0.78rem; color: #cbd5e1; margin-bottom: 4px; }
+    input[type="text"], input[type="password"], select, textarea { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 0.85rem; }
+    .apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+    .app-chip { display: flex; justify-content: space-between; align-items: center; padding: 9px 10px; border-radius: 8px; border: 1px solid #1e293b; background: var(--bg); color: var(--muted); font-size: 0.8rem; text-align: left; }
+    .app-chip.selected { border-color: var(--accent); background: rgba(56, 189, 248, 0.14); color: #bae6fd; }
+    .notif-item { border: 1px solid #1e293b; border-radius: 10px; padding: 12px; background: var(--bg); }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 600; text-transform: uppercase; }
+    .badge.urgent { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .badge.important { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .badge.secondary { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; }
+    .badge.noise { background: rgba(71, 85, 105, 0.25); color: #94a3b8; }
+    .diag-item { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #1e293b; font-size: 0.84rem; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">N</div>
+        <div>
+          <h1>Notiflow</h1>
+          <div class="muted">Filtrage local · Mémoire vive uniquement</div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="icon-btn" onclick="openModal('notifications')" title="Journal en RAM">
+          🔔 <span id="notifBadge" class="badge-count" style="display:none">0</span>
+        </button>
+        <button class="icon-btn" onclick="openModal('diagnostic')" title="Diagnostic Windows">🩺</button>
+        <button class="icon-btn" onclick="openModal('settings')" title="Réglages IA & Voix">⚙️</button>
+        <button class="primary" onclick="openNewProfile()">+ Créer un nouveau</button>
+      </div>
+    </header>
+
+    <div id="listenerBanner" class="banner"></div>
+
+    <div class="section-head">
+      <h2>Mes profils</h2>
+      <span id="globalStatus" class="muted">Chargement...</span>
+    </div>
+    <div id="profilesList" class="profile-list"></div>
+  </div>
+
+  <!-- Panneau latéral : Paramètres du profil -->
+  <div id="drawerOverlay" class="overlay right">
+    <div class="drawer">
+      <div class="panel-head">
+        <div>
+          <strong style="font-size:1.05rem;">Paramètres du profil</strong>
+          <div class="muted">Applications filtrées et règles de priorité</div>
+        </div>
+        <button onclick="closeDrawer()">✕</button>
+      </div>
+      <div class="panel-body">
+        <div>
+          <label>Nom du profil</label>
+          <input id="pName" type="text" placeholder="Ex: Travail, Étude..." />
+        </div>
+        <div>
+          <label>Description (optionnel)</label>
+          <input id="pDesc" type="text" placeholder="Ex: Priorité aux urgences projet" />
+        </div>
+        <div>
+          <div class="row" style="justify-content:space-between; margin-bottom:6px;">
+            <label style="margin:0;">Applications à filtrer</label>
+            <span id="appsHint" class="muted"></span>
+          </div>
+          <div id="appsGrid" class="apps-grid"></div>
+          <div class="row" style="margin-top:8px;">
+            <input id="customAppInput" type="text" style="flex:1;" placeholder="Ajouter une autre app Windows..." />
+            <button onclick="addCustomApp()">+ Ajouter</button>
+          </div>
+        </div>
+        <div>
+          <label>Contexte de concentration (injecté à l'IA)</label>
+          <textarea id="pContext" rows="2" placeholder="Ex: Sprint backend, laisser passer les bugs prod."></textarea>
+        </div>
+        <div>
+          <label>Contacts / Groupes VIP (virgule)</label>
+          <input id="pVip" type="text" placeholder="Lead Tech, Client A" />
+        </div>
+        <div>
+          <label>Contacts / Groupes ignorés (virgule)</label>
+          <input id="pIgnored" type="text" placeholder="Groupe Détente, Promo" />
+        </div>
+        <div>
+          <label>Mots-clés urgents (virgule)</label>
+          <input id="pKeywords" type="text" placeholder="prod, bloqué, urgent" />
+        </div>
+        <div>
+          <label>Annonce vocale Windows</label>
+          <select id="pVoice">
+            <option value="urgent_only">Urgences uniquement</option>
+            <option value="important_and_urgent">Important + Urgent</option>
+            <option value="silent">Silence absolu</option>
+          </select>
+        </div>
+        <div id="learnedRulesBox"></div>
+        <div class="row" style="justify-content:flex-end; border-top:1px solid #1e293b; padding-top:14px;">
+          <button onclick="closeDrawer()">Annuler</button>
+          <button class="primary" onclick="saveProfile()">Enregistrer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modales utilitaires -->
+  <div id="modalOverlay" class="overlay center">
+    <div class="modal">
+      <div class="panel-head">
+        <strong id="modalTitle"></strong>
+        <button onclick="closeModal()">✕</button>
+      </div>
+      <div id="modalBody" class="panel-body"></div>
+    </div>
+  </div>
+
+  <script>
+    const hashParams = new URLSearchParams(window.location.hash.slice(1));
+    if (hashParams.get("token")) {
+      sessionStorage.setItem("notiflow_token", hashParams.get("token"));
+      history.replaceState(null, "", window.location.pathname);
+    }
+    const TOKEN = sessionStorage.getItem("notiflow_token") || "";
+
+    let state = { profiles: [], notifications: [], settings: {}, listener_error: null };
+    let availableApps = [];
+    let editingProfile = null;
+    let selectedApps = [];
+    let currentModal = null;
+
+    async function api(path, options = {}) {
+      const headers = { "X-Notiflow-Token": TOKEN, ...(options.headers || {}) };
+      if (options.body) headers["Content-Type"] = "application/json";
+      const res = await fetch(path, { ...options, headers });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+      return res.json();
+    }
+
+    function splitCsv(val) {
+      return val.split(",").map(s => s.trim()).filter(Boolean);
+    }
+
+    function renderProfiles() {
+      const list = document.getElementById("profilesList");
+      list.replaceChildren();
+      const anyActive = state.profiles.some(p => p.is_active);
+      document.getElementById("globalStatus").textContent = anyActive
+        ? "Filtrage actif"
+        : "En pause (tous désactivés)";
+
+      state.profiles.forEach(p => {
+        const card = document.createElement("div");
+        card.className = "profile-card" + (p.is_active ? " active" : "");
+
+        const info = document.createElement("div");
+        const title = document.createElement("div");
+        title.className = "profile-name";
+        title.textContent = p.name;
+        if (p.is_active) {
+          const pill = document.createElement("span");
+          pill.className = "active-pill";
+          pill.textContent = "Actif";
+          title.appendChild(pill);
+        }
+        const sub = document.createElement("div");
+        sub.className = "muted";
+        sub.style.marginTop = "4px";
+        sub.textContent = p.allowed_apps.length
+          ? `Apps : ${p.allowed_apps.join(", ")}`
+          : "Toutes les applications";
+        info.append(title, sub);
+
+        const actions = document.createElement("div");
+        actions.className = "row";
+
+        const editBtn = document.createElement("button");
+        editBtn.textContent = "✏️";
+        editBtn.title = "Éditer";
+        editBtn.onclick = () => openEditProfile(p);
+
+        const delBtn = document.createElement("button");
+        delBtn.textContent = "🗑️";
+        delBtn.title = "Supprimer";
+        delBtn.disabled = state.profiles.length <= 1;
+        delBtn.onclick = async () => {
+          state.profiles = await api(`/api/profiles/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+          renderProfiles();
+        };
+
+        const toggle = document.createElement("button");
+        toggle.className = "switch" + (p.is_active ? " on" : "");
+        toggle.title = p.is_active ? "Désactiver" : "Activer";
+        const knob = document.createElement("span");
+        knob.className = "switch-knob";
+        toggle.appendChild(knob);
+        toggle.onclick = async () => {
+          state.profiles = await api(`/api/profiles/${encodeURIComponent(p.id)}/toggle`, { method: "POST" });
+          renderProfiles();
+        };
+
+        actions.append(editBtn, delBtn, toggle);
+        card.append(info, actions);
+        list.appendChild(card);
+      });
+    }
+
+    function renderAppsGrid() {
+      const grid = document.getElementById("appsGrid");
+      grid.replaceChildren();
+      const merged = Array.from(new Set([...availableApps, ...selectedApps]));
+      document.getElementById("appsHint").textContent = selectedApps.length
+        ? `${selectedApps.length} sélectionnée(s)`
+        : "Toutes les apps (aucun filtre)";
+
+      merged.forEach(appName => {
+        const isSel = selectedApps.includes(appName);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "app-chip" + (isSel ? " selected" : "");
+        const label = document.createElement("span");
+        label.textContent = appName;
+        const mark = document.createElement("span");
+        mark.textContent = isSel ? "✓" : "";
+        btn.append(label, mark);
+        btn.onclick = () => {
+          selectedApps = isSel
+            ? selectedApps.filter(a => a !== appName)
+            : [...selectedApps, appName];
+          renderAppsGrid();
+        };
+        grid.appendChild(btn);
+      });
+    }
+
+    function addCustomApp() {
+      const input = document.getElementById("customAppInput");
+      const val = input.value.trim();
+      if (val && !selectedApps.includes(val)) {
+        selectedApps.push(val);
+        renderAppsGrid();
+      }
+      input.value = "";
+    }
+
+    function openNewProfile() {
+      openEditProfile({
+        id: Math.random().toString(16).slice(2, 10),
+        name: "",
+        description: "",
+        is_active: true,
+        allowed_apps: [],
+        project_context: "",
+        vip_senders: [],
+        ignored_senders: [],
+        urgent_keywords: [],
+        voice_policy: "urgent_only",
+        learned_rules: []
+      });
+    }
+
+    function openEditProfile(p) {
+      editingProfile = p;
+      selectedApps = [...(p.allowed_apps || [])];
+      document.getElementById("pName").value = p.name || "";
+      document.getElementById("pDesc").value = p.description || "";
+      document.getElementById("pContext").value = p.project_context || "";
+      document.getElementById("pVip").value = (p.vip_senders || []).join(", ");
+      document.getElementById("pIgnored").value = (p.ignored_senders || []).join(", ");
+      document.getElementById("pKeywords").value = (p.urgent_keywords || []).join(", ");
+      document.getElementById("pVoice").value = p.voice_policy || "urgent_only";
+      renderAppsGrid();
+
+      const rulesBox = document.getElementById("learnedRulesBox");
+      rulesBox.replaceChildren();
+      if (p.learned_rules && p.learned_rules.length) {
+        const lbl = document.createElement("label");
+        lbl.textContent = "Règles apprises sur ce profil :";
+        rulesBox.appendChild(lbl);
+        p.learned_rules.forEach(r => {
+          const row = document.createElement("div");
+          row.className = "row";
+          row.style.justifyContent = "space-between";
+          const txt = document.createElement("span");
+          txt.className = "muted";
+          txt.textContent = `${r.app_name || "*"} / ${r.sender_or_channel || "*"} → ${r.forced_priority}`;
+          const del = document.createElement("button");
+          del.textContent = "×";
+          del.onclick = async () => {
+            state.profiles = await api(`/api/profiles/${encodeURIComponent(p.id)}/rules/${encodeURIComponent(r.id)}`, { method: "DELETE" });
+            const refreshed = state.profiles.find(x => x.id === p.id);
+            if (refreshed) openEditProfile(refreshed);
+            renderProfiles();
+          };
+          row.append(txt, del);
+          rulesBox.appendChild(row);
+        });
+      }
+
+      document.getElementById("drawerOverlay").classList.add("open");
+    }
+
+    function closeDrawer() {
+      document.getElementById("drawerOverlay").classList.remove("open");
+      editingProfile = null;
+    }
+
+    async function saveProfile() {
+      const payload = {
+        ...editingProfile,
+        name: document.getElementById("pName").value.trim() || "Profil",
+        description: document.getElementById("pDesc").value.trim(),
+        allowed_apps: selectedApps,
+        project_context: document.getElementById("pContext").value.trim(),
+        vip_senders: splitCsv(document.getElementById("pVip").value),
+        ignored_senders: splitCsv(document.getElementById("pIgnored").value),
+        urgent_keywords: splitCsv(document.getElementById("pKeywords").value),
+        voice_policy: document.getElementById("pVoice").value,
+      };
+      state.profiles = await api("/api/profiles", { method: "POST", body: JSON.stringify(payload) });
+      closeDrawer();
+      renderProfiles();
+    }
+
+    function openModal(type) {
+      currentModal = type;
+      document.getElementById("modalOverlay").classList.add("open");
+      renderModalContent();
+    }
+
+    function closeModal() {
+      currentModal = null;
+      document.getElementById("modalOverlay").classList.remove("open");
+    }
+
+    function renderModalContent() {
+      if (!currentModal) return;
+      const title = document.getElementById("modalTitle");
+      const body = document.getElementById("modalBody");
+      body.replaceChildren();
+
+      if (currentModal === "notifications") {
+        title.textContent = "Journal en RAM (session en cours)";
+        const topRow = document.createElement("div");
+        topRow.className = "row";
+        topRow.style.justifyContent = "space-between";
+        const count = document.createElement("span");
+        count.className = "muted";
+        count.textContent = `${state.notifications.length} notification(s) en mémoire vive`;
+        const btns = document.createElement("div");
+        btns.className = "row";
+
+        const testBtn = document.createElement("button");
+        testBtn.className = "primary";
+        testBtn.textContent = "▶ Tester une notif";
+        testBtn.onclick = async () => {
+          await api("/api/notifications/test", { method: "POST", body: JSON.stringify({}) });
+          setTimeout(refresh, 2200);
+        };
+        btns.appendChild(testBtn);
+
+        if (state.notifications.length) {
+          const purgeBtn = document.createElement("button");
+          purgeBtn.className = "danger";
+          purgeBtn.textContent = "Purger la RAM";
+          purgeBtn.onclick = async () => {
+            await api("/api/notifications/purge", { method: "POST" });
+            await refresh();
+          };
+          btns.appendChild(purgeBtn);
+        }
+        topRow.append(count, btns);
+        body.appendChild(topRow);
+
+        if (!state.notifications.length) {
+          const empty = document.createElement("div");
+          empty.className = "muted";
+          empty.textContent = "Aucune notification captée depuis le démarrage.";
+          body.appendChild(empty);
+        } else {
+          state.notifications.forEach(({ notification: n, decision: d }) => {
+            const card = document.createElement("div");
+            card.className = "notif-item";
+            const head = document.createElement("div");
+            head.className = "row";
+            head.style.justifyContent = "space-between";
+            const strong = document.createElement("strong");
+            strong.textContent = `[${n.app_name}] ${n.title || "Sans titre"}`;
+            const badge = document.createElement("span");
+            badge.className = `badge ${d.priority}`;
+            badge.textContent = `${d.priority} (${d.decided_by})`;
+            head.append(strong, badge);
+
+            const msg = document.createElement("p");
+            msg.style.margin = "8px 0";
+            msg.textContent = n.body || "(Aperçu masqué)";
+
+            const reason = document.createElement("div");
+            reason.className = "muted";
+            reason.textContent = `Motif : ${d.reason}`;
+
+            const actions = document.createElement("div");
+            actions.className = "row";
+            actions.style.marginTop = "8px";
+            ["urgent", "secondary", "noise"].forEach(prio => {
+              const b = document.createElement("button");
+              b.textContent = `Corriger → ${prio}`;
+              b.onclick = async () => {
+                await api(`/api/notifications/${encodeURIComponent(n.id)}/correct`, {
+                  method: "POST",
+                  body: JSON.stringify({ priority: prio, scope: "sender" })
+                });
+                await refresh();
+              };
+              actions.appendChild(b);
+            });
+
+            card.append(head, msg, reason, actions);
+            body.appendChild(card);
+          });
+        }
+      } else if (currentModal === "diagnostic") {
+        title.textContent = "Diagnostic des sources Windows";
+        const runBtn = document.createElement("button");
+        runBtn.className = "primary";
+        runBtn.textContent = "Lancer la vérification";
+        const box = document.createElement("div");
+        runBtn.onclick = async () => {
+          box.textContent = "Analyse en cours...";
+          const items = await api("/api/diagnostic", { method: "POST", body: JSON.stringify({}) });
+          box.replaceChildren();
+          items.forEach(item => {
+            const row = document.createElement("div");
+            row.className = "diag-item";
+            const l = document.createElement("strong");
+            l.textContent = `${item.service_name} (${item.status})`;
+            const r = document.createElement("span");
+            r.className = "muted";
+            r.textContent = item.hint;
+            row.append(l, r);
+            box.appendChild(row);
+          });
+        };
+        body.append(runBtn, box);
+      } else if (currentModal === "settings") {
+        title.textContent = "Moteur IA, Voix & Confidentialité";
+        const s = state.settings;
+        const wrap = document.createElement("div");
+        wrap.style.display = "grid";
+        wrap.style.gap = "12px";
+
+        const modeSel = document.createElement("select");
+        [
+          ["auto", "Auto (Ollama local → repli Gemini gratuit)"],
+          ["ollama", "Ollama local uniquement"],
+          ["gemini", "Gemini gratuit uniquement (BYOK)"],
+          ["disabled", "Désactivé (règles uniquement)"]
+        ].forEach(([val, lbl]) => {
+          const opt = document.createElement("option");
+          opt.value = val;
+          opt.textContent = lbl;
+          modeSel.appendChild(opt);
+        });
+        modeSel.value = s.ai_mode || "auto";
+
+        const modelInp = document.createElement("input");
+        modelInp.type = "text";
+        modelInp.value = s.ollama_model || "qwen2.5:3b";
+
+        const keyInp = document.createElement("input");
+        keyInp.type = "password";
+        keyInp.placeholder = s.has_gemini_key ? "Clé enregistrée dans Windows Keyring" : "Clé API Gemini (optionnel)";
+
+        const voiceChk = document.createElement("input");
+        voiceChk.type = "checkbox";
+        voiceChk.checked = Boolean(s.voice_enabled);
+        const voiceLbl = document.createElement("label");
+        voiceLbl.className = "row";
+        voiceLbl.append(voiceChk, document.createTextNode("Activer la synthèse vocale Windows"));
+
+        const footer = document.createElement("div");
+        footer.className = "row";
+        footer.style.justifyContent = "space-between";
+        const stopBtn = document.createElement("button");
+        stopBtn.className = "danger";
+        stopBtn.textContent = "Arrêter & Purger la RAM";
+        stopBtn.onclick = async () => {
+          await api("/api/shutdown", { method: "POST" });
+          document.body.textContent = "Notiflow arrêté : données en RAM purgées.";
+        };
+        const saveBtn = document.createElement("button");
+        saveBtn.className = "primary";
+        saveBtn.textContent = "Sauvegarder";
+        saveBtn.onclick = async () => {
+          state.settings = await api("/api/settings", {
+            method: "POST",
+            body: JSON.stringify({
+              ai_mode: modeSel.value,
+              ollama_model: modelInp.value,
+              voice_enabled: voiceChk.checked,
+              gemini_api_key: keyInp.value || null
+            })
+          });
+          closeModal();
+        };
+        footer.append(stopBtn, saveBtn);
+
+        const l1 = document.createElement("label"); l1.textContent = "Mode IA";
+        const l2 = document.createElement("label"); l2.textContent = "Modèle Ollama local";
+        const l3 = document.createElement("label"); l3.textContent = "Clé API Gemini (Keyring)";
+        wrap.append(l1, modeSel, l2, modelInp, l3, keyInp, voiceLbl, footer);
+        body.appendChild(wrap);
+      }
+    }
+
+    async function refresh() {
+      const [nextState, appsRes] = await Promise.all([api("/api/state"), api("/api/apps")]);
+      state = nextState;
+      availableApps = appsRes.apps;
+
+      const banner = document.getElementById("listenerBanner");
+      if (state.listener_error) {
+        banner.style.display = "block";
+        banner.textContent = state.listener_error;
+      } else {
+        banner.style.display = "none";
+      }
+
+      const badge = document.getElementById("notifBadge");
+      if (state.notifications.length > 0) {
+        badge.style.display = "inline-block";
+        badge.textContent = state.notifications.length;
+      } else {
+        badge.style.display = "none";
+      }
+
+      renderProfiles();
+      if (currentModal === "notifications") renderModalContent();
+    }
+
+    refresh();
+    setInterval(() => {
+      api("/api/state").then(next => {
+        state = next;
+        const badge = document.getElementById("notifBadge");
+        badge.style.display = state.notifications.length > 0 ? "inline-block" : "none";
+        badge.textContent = state.notifications.length;
+        if (currentModal === "notifications") renderModalContent();
+      }).catch(() => {});
+    }, 3000);
+  </script>
+</body>
+</html>
